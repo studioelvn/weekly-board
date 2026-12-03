@@ -1,0 +1,25 @@
+# 깃헙 60일 규칙 대비 : 저장소에 60일 동안 변경이 없으면 정시 실행(update-board)이 멈춤
+# 매달 1일 날짜 한 줄을 기록해 변경을 남김(외부 액션 없이 git만 사용)
+name: keepalive
+
+on:
+  schedule:
+    - cron: '0 1 1 * *'   # 매달 1일 10:00(한국 시각)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 날짜 기록 후 커밋
+        run: |
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/keepalive
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/keepalive
+          git commit -m "keepalive $(date -u +%Y-%m-%d)" || echo "변경 없음"
+          git push
