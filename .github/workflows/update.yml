@@ -1,0 +1,51 @@
+# 노션 주간업무일지를 읽어 웹 화면을 다시 만들고 GitHub Pages에 올림
+name: update-board
+
+on:
+  schedule:
+    - cron: '0 0-10 * * 1-5'   # 평일 09:00~19:00(한국 시각) 매시 정각
+  workflow_dispatch:            # Actions 화면에서 수동 실행
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 노션에서 자료 읽기
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          NOTION_DB_ID: ${{ secrets.NOTION_DB_ID }}
+        run: |
+          if [ -n "$NOTION_TOKEN" ] && [ -n "$NOTION_DB_ID" ]; then
+            python site/update_data.py
+          else
+            echo "노션 키가 아직 없어 샘플 자료로 만듦"
+            python site/update_data.py --file site/sample_rows.json
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
