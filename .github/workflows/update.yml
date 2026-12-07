@@ -3,7 +3,7 @@ name: update-board
 
 on:
   schedule:
-    - cron: '0 0-10 * * 1-5'   # 평일 09:00~19:00(한국 시각) 매시 정각
+    - cron: '15 0-10 * * 1-5'  # 평일 09:15~19:15(한국 시각) 매시 15분. 정각은 GitHub이 붐벼 자주 밀림
   workflow_dispatch:            # Actions 화면에서 수동 실행
   push:
     branches: [main]
