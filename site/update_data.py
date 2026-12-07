@@ -47,6 +47,7 @@ def from_notion():
             r = {n: val(p) for n, p in pg['properties'].items()}
             if isinstance(r.get('주'), dict): r['주'] = r['주']['start']
             if isinstance(r.get('담당자'), list): r['담당자'] = ', '.join(r['담당자'])
+            r['_created'] = pg.get('created_time')  # 주 칸이 비었을 때 쓰는 기준일
             rows.append(r)
         if not res.get('has_more'): break
         cur = res['next_cursor']
@@ -71,12 +72,24 @@ def lines(s, wk):
         out.append({'t': t, 'd': d})
     return out
 
+def guess_week(r):
+    # 주 칸이 비면 : 업무내용 속 첫 날짜 (12.8) → 그 주 월요일, 날짜도 없으면 노션에 줄을 만든 날의 주
+    c = r.get('_created')
+    base = (datetime.datetime.fromisoformat(c.replace('Z', '+00:00')).astimezone(KST).date()
+            if c else datetime.datetime.now(KST).date())
+    for key in ('이번 주 업무내용', '다음주 진행예정'):
+        for x in lines(r.get(key), monday(base.isoformat())):
+            if x['d']:
+                wk = monday(x['d'])
+                return wk - datetime.timedelta(days=7) if key == '다음주 진행예정' else wk
+    return monday(base.isoformat())
+
 def build(src):
     rows = []
     for r in src['rows']:
-        if not r.get('주') or not r.get('담당자'): continue  # 주 · 담당자가 빈 줄은 올리지 않음
-        wk = monday(r['주'])
-        ext = {k: v for k, v in r.items() if k not in CORE and v not in (None, '', [], False)}
+        if not r.get('담당자'): continue  # 담당자가 빈 줄은 올리지 않음
+        wk = monday(r['주']) if r.get('주') else guess_week(r)
+        ext = {k: v for k, v in r.items() if k not in CORE and not k.startswith('_') and v not in (None, '', [], False)}
         rows.append({'week': wk.isoformat(), 'who': r['담당자'], 'project': (r.get('프로젝트명') or '').strip() or '(프로젝트 미기재)',
                      'now': lines(r.get('이번 주 업무내용'), wk), 'next': lines(r.get('다음주 진행예정'), wk), 'ext': ext})
     people = src.get('people') or []
