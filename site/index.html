@@ -19,6 +19,8 @@ h1{font-size:22px;margin:0}
 .weeknav button:disabled{opacity:.35;cursor:default}
 .weeknav .lbl{font-weight:600;min-width:190px;text-align:center}
 .weeknav .today{width:auto;padding:0 10px;font-size:13px}
+.weeknav .upd{width:auto;padding:0 12px;font-size:13px;font-weight:600;background:var(--pri);border-color:var(--pri);color:#fff}
+.weeknav .upd:disabled{opacity:1;background:#EEF4FF;color:var(--pri);cursor:default}
 .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
 .cd{background:var(--card);border-radius:12px;padding:14px 16px;min-height:96px}
 .cd h3{margin:0 0 8px;font-size:12px;color:var(--sub);font-weight:600}
@@ -122,6 +124,7 @@ footer{color:var(--sub);font-size:12px;margin-top:20px}
 <div class="lbl" id="wlbl"></div>
 <button id="next" title="다음 주">▶</button>
 <button id="thisw" class="today">이번 주</button>
+<button id="upd" class="upd" hidden title="노션 내용을 지금 다시 읽어 옴">업데이트</button>
 </div>
 </header>
 
@@ -143,10 +146,11 @@ footer{color:var(--sub);font-size:12px;margin-top:20px}
 </div>
 
 <div id="pop"><div class="box" id="popbox"></div></div>
-<script src="data.js"></script>
+<script>document.write('<script src="data.js?t='+Date.now()+'"><\/script>')</script>
 <script>
 (function(){
 var D=window.DATA, M=D.meta||{}, DAY=['월','화','수','목','금','토','일'];
+var WORKER='https://weekly-board.studioelvn-11.workers.dev'; // 업데이트 버튼 중계 서버 주소(예 : https://weekly-board.xxx.workers.dev). 비어 있으면 버튼을 숨김
 // 노션에 칸을 더하면 켜지는 라벨. 아래 셋은 미리 자리를 잡아 둠(값이 없으면 '노션에 칸 추가 시 사용'으로 보임)
 var RESERVED=['구분','진행 상태','휴무 종류'];
 var STC={'예정':'#1A56C4','진행 중':'#9A5B00','완료':'#18794E','지연':'#B42318'};
@@ -269,8 +273,28 @@ document.addEventListener('click',function(e){var t=e.target.closest('[data-p],[
 });
 document.getElementById('q').addEventListener('input',function(e){S.q=e.target.value.trim();render()});
 document.getElementById('srcl').textContent=/샘플/.test(M.source||'')?'샘플 · 노션 연동':'노션 연동';
-document.getElementById('foot').textContent='자료 : '+(M.source||'노션')+(M.updated?' · 마지막 갱신 '+M.updated:'')+'. 노션에 적은 내용이 정해진 시각마다 이 화면에 반영됨.';
+document.getElementById('foot').textContent='자료 : '+(M.source||'노션')+(M.updated?' · 마지막 갱신 '+M.updated:'')+(WORKER?'. 노션에 적은 뒤 위 업데이트 버튼을 누르면 1~2분 뒤 이 화면에 반영됨.':'. 노션에 적은 내용이 정해진 시각마다 이 화면에 반영됨.');
 render();
+// '업데이트' 버튼 : 중계 서버(worker/worker.js)에 실행을 요청하고, 끝나면 새로고침
+function setU(t,busy){var b=document.getElementById('upd');b.textContent=t;b.disabled=!!busy}
+function failU(){setU('갱신 실패 · 다시 누르기',0)}
+function pollU(t0,n){
+  if(n>48){failU();return}
+  setTimeout(function(){
+    fetch(WORKER+'/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+      var run=j.run;
+      if(!run||Date.parse(run.created_at)<t0||run.status!=='completed'){pollU(t0,n+1);return}
+      if(run.conclusion!=='success'){failU();return}
+      setU('반영 완료 · 새로고침',1);setTimeout(function(){location.reload()},8000);
+    }).catch(function(){pollU(t0,n+1)});
+  },5000)}
+if(WORKER){var ub=document.getElementById('upd');ub.hidden=false;ub.onclick=function(){
+  var t0=Date.now()-5000;setU('요청 중…',1);
+  fetch(WORKER+'/run',{method:'POST'}).then(function(r){return r.json()}).then(function(j){
+    if(j.started||j.reason==='running'){if(j.run)t0=Date.parse(j.run.created_at)-1000;setU('갱신 중 · 1~2분',1);pollU(t0,0)}
+    else if(j.reason==='recent'){setU('방금 갱신됨 · 새로고침',1);setTimeout(function(){location.reload()},1500)}
+    else failU();
+  }).catch(failU)}}
 })();
 </script>
 </body>
